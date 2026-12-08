@@ -10,7 +10,10 @@ from backend.casting import jobs as job_svc
 def daily_summary(conn: sqlite3.Connection) -> dict[str, Any]:
     buckets = job_svc.metrics_buckets(conn)
     trials = conn.execute(
-        "SELECT COUNT(*) FROM casting_jobs WHERE is_trial = 1"
+        f"SELECT COUNT(*) FROM casting_jobs WHERE {job_svc.trial_identity_sql()}"
+    ).fetchone()[0]
+    shadow = conn.execute(
+        "SELECT COUNT(*) FROM shadow_release_drafts"
     ).fetchone()[0]
     scrap = conn.execute(
         "SELECT COUNT(*) FROM casting_jobs WHERE status IN ('整模报废','影子隔离')"
@@ -18,6 +21,7 @@ def daily_summary(conn: sqlite3.Connection) -> dict[str, Any]:
     return {
         "buckets": buckets,
         "trial_jobs": int(trials),
+        "shadow_drafts": int(shadow),
         "scrap_or_shadow": int(scrap),
     }
 

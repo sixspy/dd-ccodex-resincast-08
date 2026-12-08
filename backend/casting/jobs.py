@@ -15,6 +15,11 @@ from backend.db import row_to_dict, utc_now
 from backend.rules import RuleError, require_non_empty
 from backend import validators as vld
 
+# 试铸身份的唯一口径：试铸旗或工单抬头仍有「试铸」备注（黄绳耳标）。
+def trial_identity_sql(alias: str = "") -> str:
+    p = f"{alias}." if alias else ""
+    return f"({p}is_trial = 1 OR COALESCE({p}note, '') LIKE '%试铸%')"
+
 
 def _job_row(conn: sqlite3.Connection, job_id: int) -> dict[str, Any]:
     row = conn.execute(
@@ -41,14 +46,19 @@ def list_jobs(
     limit: int = 80,
 ) -> list[dict[str, Any]]:
     limit = max(1, min(limit, 200))
+    # 工单对账：合格待出只列正式量产行；试铸身份即便状态被误置也须标出。
+    release_filter = (
+        f" AND NOT {trial_identity_sql('j')}" if status == JOB_STATUS_RELEASE else ""
+    )
     if status:
         rows = conn.execute(
-            """
-            SELECT j.*, m.mold_code, r.recipe_code
+            f"""
+            SELECT j.*, m.mold_code, r.recipe_code,
+                   CASE WHEN {trial_identity_sql('j')} THEN 1 ELSE 0 END AS is_trial_identity
             FROM casting_jobs j
             JOIN molds m ON m.id = j.mold_id
             JOIN resin_recipes r ON r.id = j.recipe_id
-            WHERE j.status = ?
+            WHERE j.status = ?{release_filter}
             ORDER BY j.updated_at DESC
             LIMIT ?
             """,
@@ -57,7 +67,9 @@ def list_jobs(
     else:
         rows = conn.execute(
             """
-            SELECT j.*, m.mold_code, r.recipe_code
+            SELECT j.*, m.mold_code, r.recipe_code,
+                   CASE WHEN j.is_trial = 1 OR COALESCE(j.note, '') LIKE '%试铸%'
+                        THEN 1 ELSE 0 END AS is_trial_identity
             FROM casting_jobs j
             JOIN molds m ON m.id = j.mold_id
             JOIN resin_recipes r ON r.id = j.recipe_id
@@ -151,7 +163,7 @@ def create_draft_job(
 
 
 def metrics_buckets(conn: sqlite3.Connection) -> dict[str, int]:
-    """仪表盘 KPI 分桶。"""
+    """仪表盘 KPI 分桶：合格待出只计正式量产行，试铸身份一律不计入。"""
     mapping = {
         "pouring": JOB_STATUS_POURING,
         "curing": JOB_STATUS_CURING,
@@ -160,12 +172,24 @@ def metrics_buckets(conn: sqlite3.Connection) -> dict[str, int]:
     }
     out: dict[str, int] = {}
     for key, st in mapping.items():
-        n = conn.execute(
-            "SELECT COUNT(*) FROM casting_jobs WHERE status = ?", (st,)
-        ).fetchone()[0]
+        if st == JOB_STATUS_RELEASE:
+            n = conn.execute(
+                f"SELECT COUNT(*) FROM casting_jobs WHERE status = ? AND NOT {trial_identity_sql()}",
+                (st,),
+            ).fetchone()[0]
+        else:
+            n = conn.execute(
+                "SELECT COUNT(*) FROM casting_jobs WHERE status = ?", (st,)
+            ).fetchone()[0]
         out[key] = int(n)
     out["draft"] = conn.execute(
         "SELECT COUNT(*) FROM casting_jobs WHERE status = ?", (JOB_STATUS_DRAFT,)
+    ).fetchone()[0]
+    out["trial_held"] = conn.execute(
+        f"SELECT COUNT(*) FROM casting_jobs WHERE {trial_identity_sql()}"
+    ).fetchone()[0]
+    out["shadow_drafts"] = conn.execute(
+        "SELECT COUNT(*) FROM shadow_release_drafts"
     ).fetchone()[0]
     out["total_active"] = sum(
         out[k] for k in ("pouring", "curing", "demold_pending", "release_ready")

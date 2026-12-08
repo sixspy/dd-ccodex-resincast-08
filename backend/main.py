@@ -162,7 +162,8 @@ def api_job_detail(
     _user(authorization, x_token)
     job = job_svc.get_job(conn(), job_id)
     tl = job_svc.timeline(conn(), job_id)
-    return {"ok": True, "job": job, "timeline": tl}
+    shadow = qa_svc.shadow_draft_for(conn(), job_id)
+    return {"ok": True, "job": job, "timeline": tl, "shadow_draft": shadow}
 
 
 class DraftJobBody(BaseModel):
@@ -350,15 +351,49 @@ def api_qa_sample_result(
     return {"ok": True, "item": item}
 
 
+class ReleaseBody(BaseModel):
+    retail_ok: bool = False
+    clear_trial: bool = False
+    reason: str = ""
+
+
 @app.post("/api/qa/release/{job_id}")
 def api_qa_release(
     job_id: int,
+    body: ReleaseBody | None = None,
     authorization: str | None = Header(None),
     x_token: str | None = Header(None),
 ):
     user = _user(authorization, x_token, write=True)
-    job = qa_svc.try_mark_release(conn(), job_id, user["username"])
-    return {"ok": True, "job": job}
+    result = qa_svc.try_mark_release(
+        conn(),
+        job_id,
+        user["username"],
+        retail_ok=body.retail_ok if body else False,
+        clear_trial=body.clear_trial if body else False,
+        reason=body.reason if body else "",
+    )
+    return {"ok": True, **result}
+
+
+@app.post("/api/qa/release/{job_id}/promote")
+def api_qa_release_promote(
+    job_id: int,
+    body: ReleaseBody | None = None,
+    authorization: str | None = Header(None),
+    x_token: str | None = Header(None),
+):
+    """确认不是试铸：原子升正。等同于 retail_ok+clear_trial 的显式调用。"""
+    user = _user(authorization, x_token, write=True)
+    result = qa_svc.try_mark_release(
+        conn(),
+        job_id,
+        user["username"],
+        retail_ok=True,
+        clear_trial=True,
+        reason=body.reason if body else "",
+    )
+    return {"ok": True, **result}
 
 
 @app.get("/api/cure/bays")
@@ -416,6 +451,14 @@ def api_reports_shift(
 ):
     _user(authorization, x_token)
     return {"ok": True, "report": reports_svc.compose_shift_report(conn())}
+
+
+@app.get("/api/reports/daily")
+def api_reports_daily(
+    authorization: str | None = Header(None), x_token: str | None = Header(None)
+):
+    _user(authorization, x_token)
+    return {"ok": True, "summary": reports_svc.daily_summary(conn())}
 
 
 @app.get("/api/open-cuts")

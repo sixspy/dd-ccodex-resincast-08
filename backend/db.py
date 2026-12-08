@@ -122,6 +122,14 @@ CREATE TABLE IF NOT EXISTS release_stamps (
   operator TEXT DEFAULT ''
 );
 
+CREATE TABLE IF NOT EXISTS shadow_release_drafts (
+  id INTEGER PRIMARY KEY,
+  job_id INTEGER NOT NULL UNIQUE REFERENCES casting_jobs(id),
+  reason TEXT NOT NULL DEFAULT '',
+  requested_by TEXT NOT NULL DEFAULT '',
+  requested_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS job_timeline (
   id INTEGER PRIMARY KEY,
   job_id INTEGER NOT NULL REFERENCES casting_jobs(id),
@@ -133,6 +141,23 @@ CREATE TABLE IF NOT EXISTS job_timeline (
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON casting_jobs(status);
 CREATE INDEX IF NOT EXISTS idx_claims_active ON mold_claims(mold_id, active);
 CREATE INDEX IF NOT EXISTS idx_bays_status ON cure_bays(status);
+
+-- 正确性口径只留一条：试铸身份（试铸旗或「试铸」备注）在时，禁止出现量产合格行。
+CREATE TRIGGER IF NOT EXISTS trg_trial_no_release_insert
+BEFORE INSERT ON casting_jobs
+WHEN NEW.status = '合格待出'
+ AND (NEW.is_trial = 1 OR COALESCE(NEW.note, '') LIKE '%试铸%')
+BEGIN
+  SELECT RAISE(ABORT, '试铸身份仍在，禁止写入量产合格');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_trial_no_release_update
+BEFORE UPDATE OF status ON casting_jobs
+WHEN NEW.status = '合格待出'
+ AND (NEW.is_trial = 1 OR COALESCE(NEW.note, '') LIKE '%试铸%')
+BEGIN
+  SELECT RAISE(ABORT, '试铸身份仍在，禁止写入量产合格');
+END;
 """
 
 

@@ -150,3 +150,20 @@
   border: 1px solid #ffb74d;
   border-radius: 14px;
 }
+
+.rc-trial-banner {
+  border: 1px dashed #ffd54f;
+  background: rgba(255, 213, 79, 0.12);
+  margin-bottom: 1.25rem;
+}
+.rc-trial-banner h3, .rc-trial-banner p { color: #ffe082; margin: 0.25rem 0; }
+.rc-tag-trial {
+  display: inline-block;
+  padding: 0.05rem 0.4rem;
+  border-radius: 4px;
+  background: rgba(255, 213, 79, 0.25);
+  color: #ffd54f;
+  border: 1px solid rgba(255, 213, 79, 0.6);
+  font-size: 0.8rem;
+}
+.rc-hint { color: #d7c39a; font-size: 0.85rem; margin: 0.35rem 0; }

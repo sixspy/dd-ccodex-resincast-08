@@ -11,6 +11,8 @@ createApp({
       tiles: {},
       busyBays: 0,
       lowPails: 0,
+      trialHeld: 0,
+      shadowDrafts: 0,
       jobs: [],
       bays: [],
       pails: [],
@@ -44,6 +46,8 @@ createApp({
       this.tiles = m.tiles;
       this.busyBays = m.busy_bays;
       this.lowPails = m.low_pails;
+      this.trialHeld = (m.buckets && m.buckets.trial_held) || 0;
+      this.shadowDrafts = (m.buckets && m.buckets.shadow_drafts) || 0;
       const j = await RcApi.jobs();
       this.jobs = j.items;
       const b = await RcApi.bays();
@@ -103,10 +107,11 @@ createApp({
         </header>
         <div v-if="flash" :class="['rc-flash', flashErr ? 'err' : 'ok']">{{ flash }}</div>
         <metric-dashboard v-show="tab==='dash'" :tiles="tiles" :busy-bays="busyBays" :low-pails="lowPails"
+          :trial-held="trialHeld" :shadow-drafts="shadowDrafts"
           @open-pour="openPour" @open-claim="openClaim" />
         <jobs-desk v-show="tab==='jobs'" :items="jobs" />
         <cure-desk v-show="tab==='cure'" :items="bays" />
-        <inventory-desk v-show="tab==='inv'" :items="pails" />
+        <inventory-desk v-show="tab==='inv'" :items="pails" :trial-held="trialHeld" />
         <qa-desk v-show="tab==='qa'" :items="samples" />
         <handbook-panel v-show="tab==='book'" :sections="handbook" />
         <div v-if="modal==='pour'" class="rc-modal-backdrop" @click.self="closeModal">
